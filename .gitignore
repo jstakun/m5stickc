@@ -4,3 +4,8 @@ draw.py
 screenlog.*
 chart.py
 diab/images/*.jpg
+!diab/images/img1.jpg
+!diab/images/img2.jpg
+!diab/images/img3.jpg
+!diab/images/img4.jpg
+
