@@ -1,15 +1,13 @@
-# Glucose level monitor for M5Stack M5StickC Plus device
+# M5StickC Plus MicroPython Applications
 
-<img width="240" height="120" src="https://raw.githubusercontent.com/jstakun/m5stickc/master/images/img1.jpg">&nbsp;&nbsp;
-<img width="240" height="120" src="https://raw.githubusercontent.com/jstakun/m5stickc/master/images/img2.jpg">
-<br/>
-<img width="240" height="120" src="https://raw.githubusercontent.com/jstakun/m5stickc/master/images/img3.jpg">&nbsp;&nbsp;
-<img width="240" height="120" src="https://raw.githubusercontent.com/jstakun/m5stickc/master/images/img4.jpg">
+A collection of standalone MicroPython applications for the **M5Stack M5StickC Plus**.
 
-With this application you can visualize glucose level readings stored in Nightscout cloud database on M5Stack M5StickC Plus devices.
+## Applications
 
-In order to run this application you must create config.json configuration file based on [config.json.sample](config.json.sample) and upload it together with [main.py](main.py) to the M5Stack M5StickC Plus device.
+### 1. Glucose Level Monitor ([diab/README.md](diab/README.md))
+- **Firmware:** UIFlow 1 (MicroPython)
+- **Description:** Visualizes live CGM glucose readings and trend charts from a Nightscout cloud database over Wi-Fi, with color-coded thresholds, directional arrows, IMU auto-flip, battery monitoring, and audio/LED alerts.
 
-This application has been tested with xDrip+ application installed od Android mobile phone as source of glucose level readings from CGM system.
-
-If you are interested in using my managed Nightscout cloud database instance to store glucose level readings from your GCM device or if you have any other questions related to this project please contact me at support@gms-world.net. 
+### 2. BLE Average Speedmeter ([speedmeter/README.md](speedmeter/README.md))
+- **Firmware:** UIFlow2 (MicroPython)
+- **Description:** Live section / trip average speed meter designed for average-speed zones. Receives GPS NMEA data over BLE Nordic UART Service (works alongside Wired and Wireless Android Auto via the [BLE GPS Bridge](https://github.com/jstakun/android-ble-gps-bridge) Android app), auto-starts on movement, updates adaptively every 1–5 s, supports `km/h` and `mph`, auto-flips with the built-in IMU, and changes background color based on configurable speed limits (green / yellow +5 / orange +10 / red >+10 km/h).

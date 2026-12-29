@@ -1,0 +1,10 @@
+Download burner tool: https://docs.m5stack.com/en/download
+
+pip3 install mpremote
+
+mpremote connect /dev/ttyUSB0 fs cp config.json :
+
+mpremote connect /dev/ttyUSB0 fs rm :dd.jpg
+mpremote connect /dev/ttyUSB0 fs ls :/flash
+
+screen -L /dev/ttyUSB0 115200
