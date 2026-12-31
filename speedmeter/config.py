@@ -30,6 +30,7 @@ DEFAULT_CONFIG = {
     "flipped": False,
     "auto_flip": True,
     "invert_auto_flip": False,
+    "sound": True,
     "brightness": 200,
     "ble_name": "M5-Speedo",
     "min_move_m": 1.5,
@@ -64,6 +65,7 @@ def validate_config(raw):
     cfg["invert_auto_flip"] = bool(
         raw.get("invert_auto_flip", cfg["invert_auto_flip"])
     )
+    cfg["sound"] = bool(raw.get("sound", cfg["sound"]))
 
     brightness = raw.get("brightness", cfg["brightness"])
     if isinstance(brightness, (int, float)):

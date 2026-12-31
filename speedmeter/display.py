@@ -249,11 +249,13 @@ class SpeedDisplay:
             pass
 
     def _build_header(self, cfg, ble_connected, battery_pct):
-        """Format the top status line: BLE state, active limit + unit, and battery."""
+        """Format the top status line: BLE state, active limit + unit, mute, and battery."""
         ble_tag = "BLE" if ble_connected else "---"
         lim_val = config.format_limit_value(cfg["speed_limit_kmh"], cfg["unit"])
         u_lbl = config.unit_label(cfg["unit"])
         bat_tag = "{:d}%".format(battery_pct) if battery_pct >= 0 else "--%"
+        if not cfg.get("sound", True):
+            return "{} LIM:{} {} M {}".format(ble_tag, lim_val, u_lbl, bat_tag)
         return "{}  LIM:{} {}  {}".format(ble_tag, lim_val, u_lbl, bat_tag)
 
     def _build_footer(self, snapshot, cfg, ble_connected):

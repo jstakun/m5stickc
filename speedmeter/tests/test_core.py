@@ -10,6 +10,7 @@ SPEEDMETER_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if SPEEDMETER_DIR not in sys.path:
     sys.path.insert(0, SPEEDMETER_DIR)
 
+import alerts  # noqa: E402
 import config  # noqa: E402
 import gps_parser  # noqa: E402
 import orientation  # noqa: E402
@@ -243,6 +244,82 @@ class TestAutoFlipOrientation(unittest.TestCase):
         )
         self.assertTrue(ctrl.update(0.8))
         self.assertTrue(ctrl.flipped)
+
+
+class TestAlertController(unittest.TestCase):
+    def test_beeps_only_on_entry_and_silent_on_descent(self):
+        ctrl = alerts.AlertController(cooldown_ms=30000, max_beeps_per_band=3)
+        limit = 80.0
+        # Below limit: silent
+        self.assertIsNone(ctrl.evaluate(75.0, limit, 75.0, now_ms=0))
+        # Enter yellow: 1 chirp
+        res_y = ctrl.evaluate(82.0, limit, 82.0, now_ms=1000)
+        self.assertIsNotNone(res_y)
+        self.assertEqual(len(res_y[1]), 1)
+        # Stay in yellow: silent (entry-only)
+        self.assertIsNone(ctrl.evaluate(83.0, limit, 83.0, now_ms=60000))
+        # Escalate to orange: double beep (tone, pause, tone)
+        res_o = ctrl.evaluate(87.0, limit, 87.0, now_ms=62000)
+        self.assertIsNotNone(res_o)
+        self.assertEqual(len(res_o[1]), 3)
+        # Escalate to red: triple alternating tone (5 steps incl. pauses)
+        res_r = ctrl.evaluate(95.0, limit, 95.0, now_ms=65000)
+        self.assertIsNotNone(res_r)
+        self.assertEqual(len(res_r[1]), 5)
+        # Slowing down red -> orange -> yellow -> green: all silent
+        self.assertIsNone(ctrl.evaluate(88.0, limit, 88.0, now_ms=100000))
+        self.assertIsNone(ctrl.evaluate(82.0, limit, 82.0, now_ms=105000))
+        self.assertIsNone(ctrl.evaluate(75.0, limit, 75.0, now_ms=110000))
+
+    def test_hysteresis_cooldown_cap_and_trip_reset(self):
+        self.assertEqual(alerts.REENTRY_COOLDOWN_MS, 60000)
+        ctrl = alerts.AlertController(
+            hysteresis_kmh=1.0, max_beeps_per_band=3
+        )
+        limit = 80.0
+        # 1st entry into yellow at t=1s
+        self.assertIsNotNone(ctrl.evaluate(81.0, limit, 81.0, now_ms=1000))
+        # Small dip to 79.5 (< 1.0 km/h below 80) does NOT re-arm even after 1 min cooldown
+        self.assertIsNone(ctrl.evaluate(79.5, limit, 79.5, now_ms=70000))
+        self.assertIsNone(ctrl.evaluate(81.0, limit, 81.0, now_ms=71000))
+
+        # Full drop to 78.5 re-arms, but re-entry within 1 min cooldown is suppressed
+        self.assertIsNone(ctrl.evaluate(78.5, limit, 78.5, now_ms=20000))
+        self.assertIsNone(ctrl.evaluate(81.0, limit, 81.0, now_ms=40000))
+
+        # Re-arm and re-enter after 1 min cooldown -> 2nd and 3rd beeps succeed
+        self.assertIsNone(ctrl.evaluate(78.0, limit, 78.0, now_ms=65000))
+        self.assertIsNotNone(ctrl.evaluate(81.0, limit, 81.0, now_ms=66000))
+        self.assertIsNone(ctrl.evaluate(78.0, limit, 78.0, now_ms=130000))
+        self.assertIsNotNone(ctrl.evaluate(81.0, limit, 81.0, now_ms=131000))
+
+        # 4th entry into yellow in same trip is capped!
+        self.assertIsNone(ctrl.evaluate(78.0, limit, 78.0, now_ms=200000))
+        self.assertIsNone(ctrl.evaluate(81.0, limit, 81.0, now_ms=201000))
+        self.assertEqual(ctrl.get_beep_count("yellow"), 3)
+
+        # Escalating to orange still fires because each band has its own budget
+        self.assertIsNotNone(ctrl.evaluate(87.0, limit, 87.0, now_ms=202000))
+
+        # Resetting the trip restores yellow budget and clears cooldown immediately
+        ctrl.reset()
+        self.assertEqual(ctrl.get_beep_count("yellow"), 0)
+        self.assertIsNotNone(ctrl.evaluate(81.0, limit, 81.0, now_ms=203000))
+
+    def test_speed_adaptive_loudness_and_mute(self):
+        vol_city, dur_city = alerts.compute_audio_profile(55.0)
+        vol_sub, dur_sub = alerts.compute_audio_profile(85.0)
+        vol_hwy, dur_hwy = alerts.compute_audio_profile(120.0)
+        self.assertLess(vol_city, vol_sub)
+        self.assertLess(vol_sub, vol_hwy)
+        self.assertEqual(vol_hwy, 255)
+        self.assertLess(dur_city, dur_hwy)
+
+        ctrl = alerts.AlertController(muted=True)
+        self.assertIsNone(ctrl.evaluate(95.0, 80.0, 95.0, now_ms=1000))
+        ctrl.set_muted(False)
+        ctrl.reset()
+        self.assertIsNotNone(ctrl.evaluate(95.0, 80.0, 95.0, now_ms=2000))
 
 
 if __name__ == "__main__":

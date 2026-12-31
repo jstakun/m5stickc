@@ -22,6 +22,7 @@ APP_FILES=(
   "gps_parser.py"
   "speed_tracker.py"
   "orientation.py"
+  "alerts.py"
   "ble_uart.py"
   "display.py"
   "main.py"

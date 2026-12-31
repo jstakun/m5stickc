@@ -1,10 +1,10 @@
 """Main entry point for the M5StickC Plus BLE Average Speedmeter (UIFlow2).
 
 Hardware controls:
-  - BtnA (front M5) short click : Reset section average speed (or reset stuck BLE if no GPS fix yet)
+  - BtnA (front M5) short click : Reset section average speed & alert limits (or reset stuck BLE if no GPS fix yet)
   - BtnA (front M5) long hold   : Toggle unit of measure (km/h <-> mph)
   - BtnB (side) short click     : Cycle speed limit through common presets
-  - BtnB (side) long hold       : Toggle unit of measure (km/h <-> mph)
+  - BtnB (side) long hold       : Toggle audio alerts ON / OFF (mute)
   - BtnPWR (power) short click  : Restart device cleanly
   - BtnPWR (power) long hold    : Power off device cleanly
   - Screen flip                 : Automatic 180-degree rotation via built-in IMU
@@ -24,6 +24,7 @@ import time
 
 import M5
 
+import alerts
 import ble_uart
 import config
 import display
@@ -81,14 +82,21 @@ def init_app():
     parser = gps_parser.StreamParser()
     tracker = speed_tracker.SectionSpeedTracker(min_move_m=cfg["min_move_m"])
     speed_filter = speed_tracker.AdaptiveSpeedFilter()
-    return cfg, screen, ble, parser, tracker, auto_flip, speed_filter
+    alerter = alerts.AlertController(muted=not cfg["sound"])
+    buzzer = alerts.BuzzerPlayer(speaker=getattr(M5, "Speaker", None))
+    return cfg, screen, ble, parser, tracker, auto_flip, speed_filter, alerter, buzzer
 
 
-def apply_command_event(event, cfg, tracker, screen, ble, auto_flip, now_ms):
+def apply_command_event(
+    event, cfg, tracker, screen, ble, auto_flip, speed_filter, alerter, buzzer, now_ms
+):
     """Execute a remote BLE text control command (reset, flip, unit, limit)."""
     action = event.get("action")
     if action == "reset":
         tracker.reset()
+        speed_filter.reset()
+        alerter.reset()
+        buzzer.stop()
         screen.show_toast("TRIP RESET", now_ms)
         ble.send("OK:RESET\n")
     elif action == "flip":
@@ -108,13 +116,17 @@ def apply_command_event(event, cfg, tracker, screen, ble, auto_flip, now_ms):
             round(config.display_to_kmh(event["value"], cfg["unit"]))
         )
         config.save_config(cfg)
+        alerter.reset()
+        buzzer.stop()
         lim_val = config.format_limit_value(cfg["speed_limit_kmh"], cfg["unit"])
         u_lbl = config.unit_label(cfg["unit"])
         screen.show_toast("LIM: {} {}".format(lim_val, u_lbl), now_ms)
         ble.send("OK:LIMIT:{}\n".format(cfg["speed_limit_kmh"]))
 
 
-def process_ble_stream(ble, parser, tracker, cfg, screen, auto_flip, now_ms):
+def process_ble_stream(
+    ble, parser, tracker, cfg, screen, auto_flip, speed_filter, alerter, buzzer, now_ms
+):
     """Read incoming BLE UART bytes, parse events, and update tracker state.
 
     Returns True if any GPS or command event was processed.
@@ -138,7 +150,9 @@ def process_ble_stream(ble, parser, tracker, cfg, screen, auto_flip, now_ms):
             tracker.update_speed_only(event["speed_kmh"], now_ms)
             changed = True
         elif event_type == "cmd":
-            apply_command_event(event, cfg, tracker, screen, ble, auto_flip, now_ms)
+            apply_command_event(
+                event, cfg, tracker, screen, ble, auto_flip, speed_filter, alerter, buzzer, now_ms
+            )
             changed = True
     return changed
 
@@ -151,8 +165,20 @@ def toggle_display_unit(cfg, screen, ble, now_ms):
     ble.send("UNIT:{}\n".format(cfg["unit"]))
 
 
-def handle_button_a(cfg, tracker, screen, ble, now_ms):
-    """Handle BtnA (front M5): click resets trip (or stuck BLE); hold toggles unit."""
+def toggle_sound_alerts(cfg, screen, alerter, buzzer, now_ms):
+    """Toggle audio warning beeps ON/OFF, persist config, and show toast feedback."""
+    cfg["sound"] = not cfg["sound"]
+    config.save_config(cfg)
+    alerter.set_muted(not cfg["sound"])
+    if not cfg["sound"]:
+        buzzer.stop()
+        screen.show_toast("MUTED", now_ms)
+    else:
+        screen.show_toast("SOUND ON", now_ms)
+
+
+def handle_button_a(cfg, tracker, screen, ble, speed_filter, alerter, buzzer, now_ms):
+    """Handle BtnA (front M5): click resets trip & alerts (or stuck BLE); hold toggles unit."""
     if M5.BtnA.wasHold():
         toggle_display_unit(cfg, screen, ble, now_ms)
         return True
@@ -163,6 +189,9 @@ def handle_button_a(cfg, tracker, screen, ble, now_ms):
             screen.show_toast("BLE RESET", now_ms)
         else:
             tracker.reset()
+            speed_filter.reset()
+            alerter.reset()
+            buzzer.stop()
             screen.show_toast("TRIP RESET", now_ms)
             ble.send("RESET\n")
         return True
@@ -170,12 +199,13 @@ def handle_button_a(cfg, tracker, screen, ble, now_ms):
     return False
 
 
-def handle_button_pwr(cfg, screen, ble, now_ms):
+def handle_button_pwr(cfg, screen, ble, buzzer, now_ms):
     """Handle BtnPWR (left power button): click restarts; hold powers off."""
     if M5.BtnPWR.wasHold():
         screen.show_toast("POWER OFF", now_ms, duration_ms=1000)
         snapshot = {"band": speed_tracker.BAND_IDLE, "avg_kmh": None, "has_fix": False, "stale": False, "distance_m": 0.0, "elapsed_s": 0.0, "current_kmh": None}
         screen.render(snapshot, cfg, False, -1, now_ms)
+        buzzer.stop()
         ble.deinit()
         time.sleep_ms(500)
         M5.Power.powerOff()
@@ -185,6 +215,7 @@ def handle_button_pwr(cfg, screen, ble, now_ms):
         screen.show_toast("RESTART...", now_ms, duration_ms=1000)
         snapshot = {"band": speed_tracker.BAND_IDLE, "avg_kmh": None, "has_fix": False, "stale": False, "distance_m": 0.0, "elapsed_s": 0.0, "current_kmh": None}
         screen.render(snapshot, cfg, False, -1, now_ms)
+        buzzer.stop()
         ble.deinit()
         time.sleep_ms(300)
         machine.reset()
@@ -193,10 +224,10 @@ def handle_button_pwr(cfg, screen, ble, now_ms):
     return False
 
 
-def handle_button_b(cfg, screen, ble, auto_flip, now_ms):
-    """Handle BtnB (side): short click cycles speed limit; long hold toggles unit."""
+def handle_button_b(cfg, screen, ble, alerter, buzzer, now_ms):
+    """Handle BtnB (side): short click cycles speed limit; long hold toggles mute."""
     if M5.BtnB.wasHold():
-        toggle_display_unit(cfg, screen, ble, now_ms)
+        toggle_sound_alerts(cfg, screen, alerter, buzzer, now_ms)
         return True
 
     if M5.BtnB.wasClicked():
@@ -204,6 +235,8 @@ def handle_button_b(cfg, screen, ble, auto_flip, now_ms):
             cfg["speed_limit_kmh"], cfg["unit"]
         )
         config.save_config(cfg)
+        alerter.reset()
+        buzzer.stop()
         lim_val = config.format_limit_value(cfg["speed_limit_kmh"], cfg["unit"])
         u_lbl = config.unit_label(cfg["unit"])
         screen.show_toast("LIM: {} {}".format(lim_val, u_lbl), now_ms)
@@ -226,7 +259,7 @@ def check_auto_flip(cfg, screen, auto_flip):
 
 def run():
     """Run the main speedmeter event loop until interrupted."""
-    cfg, screen, ble, parser, tracker, auto_flip, speed_filter = init_app()
+    cfg, screen, ble, parser, tracker, auto_flip, speed_filter, alerter, buzzer = init_app()
     battery_pct = read_battery_percent()
     prev_connected = False
 
@@ -241,6 +274,7 @@ def run():
             M5.update()
             ble.poll()
             now_ms = time.ticks_ms()
+            buzzer.poll(now_ms)
 
             connected = ble.is_connected()
             force_render = connected != prev_connected
@@ -250,18 +284,22 @@ def run():
             prev_connected = connected
 
             try:
-                if process_ble_stream(ble, parser, tracker, cfg, screen, auto_flip, now_ms):
+                if process_ble_stream(
+                    ble, parser, tracker, cfg, screen, auto_flip, speed_filter, alerter, buzzer, now_ms
+                ):
                     force_render = True
             except Exception as exc:
                 sys.print_exception(exc)
                 parser.clear()
-            if handle_button_a(cfg, tracker, screen, ble, now_ms):
+            if handle_button_a(
+                cfg, tracker, screen, ble, speed_filter, alerter, buzzer, now_ms
+            ):
                 force_render = True
                 force_speed_update = True
-            if handle_button_b(cfg, screen, ble, auto_flip, now_ms):
+            if handle_button_b(cfg, screen, ble, alerter, buzzer, now_ms):
                 force_render = True
                 force_speed_update = True
-            if handle_button_pwr(cfg, screen, ble, now_ms):
+            if handle_button_pwr(cfg, screen, ble, buzzer, now_ms):
                 force_render = True
 
             if time.ticks_diff(now_ms, last_imu_ms) >= IMU_INTERVAL_MS:
@@ -279,6 +317,15 @@ def run():
                 snapshot = speed_filter.apply(
                     raw_snapshot, now_ms, cfg["speed_limit_kmh"], force=force_speed_update
                 )
+                alert = alerter.evaluate(
+                    snapshot["avg_kmh"],
+                    cfg["speed_limit_kmh"],
+                    snapshot["current_kmh"],
+                    now_ms,
+                )
+                if alert is not None:
+                    volume, steps = alert
+                    buzzer.play(volume, steps, now_ms)
                 screen.render(snapshot, cfg, connected, battery_pct, now_ms)
 
             if time.ticks_diff(now_ms, last_gc_ms) >= GC_INTERVAL_MS:
@@ -287,6 +334,7 @@ def run():
 
             time.sleep_ms(LOOP_DELAY_MS)
     finally:
+        buzzer.stop()
         ble.deinit()
 
 

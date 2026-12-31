@@ -15,6 +15,7 @@ A live **section / trip average speed** meter for the **M5Stack M5StickC Plus** 
 - **Maximum Legibility:** Displays the average speed centered in **white** using dynamically scaled `DejaVu72` (`2.0x` = 100 px tall on the 240×135 screen).
 - **Configurable Speed Limit & Units:** Defaults to `80 km/h`; switch between `km/h` and `mph` anytime. Settings persist in `/flash/config.json`.
 - **Automatic Screen Flip:** Automatically rotates landscape orientation 180° using the built-in IMU (with hysteresis & debouncing so road vibrations don't flicker the screen).
+- **Speed-Adaptive Entry-Only Audio Alerts:** Direct GPIO 2 square-wave PWM tones (`3.8–4.2 kHz` piezo resonance peak) cut through cabin noise with duty cycle and pulse duration scaled to driving speed (city / suburban / highway). Beeps only on entry into Yellow (1 chirp at 3.8 kHz), Orange (2 beeps at 4.0 kHz), or Red (3 alternating tones at 4.2 / 3.8 / 4.2 kHz) with `1.0 km/h` hysteresis, `1 min` per-band cooldown, and a max of 3 entry beeps per band per trip (all reset on trip reset or limit change).
 
 ## Android Phone Setup (Android Auto Compatible)
 
@@ -44,10 +45,10 @@ Install **[BLE GPS Bridge](https://github.com/jstakun/android-ble-gps-bridge)** 
 
 | Button | Action | Behavior |
 |---|---|---|
-| **BtnA** (front M5) | Short click | Reset section average speed (or reset stuck BLE if no GPS fix yet) |
+| **BtnA** (front M5) | Short click | Reset section average speed & alert limits (or reset stuck BLE if no GPS fix yet) |
 | **BtnA** (front M5) | Long hold | Toggle unit (`km/h` ↔ `mph`) |
 | **BtnB** (side) | Short click | Cycle speed limit (`30..140 km/h` or `20..80 mph`) |
-| **BtnB** (side) | Long hold | Toggle unit (`km/h` ↔ `mph`) |
+| **BtnB** (side) | Long hold | Toggle sound alerts ON / OFF (mute) |
 | **BtnPWR** (power) | Short click | Restart device cleanly |
 | **BtnPWR** (power) | Long hold | Power off device cleanly |
 
@@ -59,6 +60,7 @@ Install **[BLE GPS Bridge](https://github.com/jstakun/android-ble-gps-bridge)** 
 | `gps_parser.py` | Incremental BLE stream parsing (Bluefruit `!L`, NMEA 0183, text commands) |
 | `speed_tracker.py` | Haversine distance, jitter/spike filter, section average speed & color bands |
 | `orientation.py` | Debounced IMU gravity auto-flip controller with hysteresis |
+| `alerts.py` | Speed-adaptive entry-only alert policy (hysteresis, cooldown, trip cap) & non-blocking piezo sequencer |
 | `ble_uart.py` | MicroPython BLE Nordic UART Service (NUS) peripheral & auto re-advertising |
 | `display.py` | M5StickC Plus UIFlow2 renderer, largest-font fitting, flip & toast banners |
 | `main.py` | Hardware init, button & IMU handlers, main event loop |
