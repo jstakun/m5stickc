@@ -68,16 +68,18 @@ Install **[BLE GPS Bridge](https://github.com/jstakun/android-ble-gps-bridge)** 
 
 ## Firmware Upgrade & Deployment
 
-1. Plug in your M5StickC Plus via USB.
-2. Check current chip & firmware info:
+1. Download the latest **UIFlow2** firmware for M5StickC Plus from the official GitHub Releases page:
+   - [m5stack/uiflow-micropython releases](https://github.com/m5stack/uiflow-micropython/releases) — download the `uiflow-*-esp32-4mb-stickcplus-v*.bin` asset (do not use `stickcplus2` unless you have a Plus2).
+2. Plug in your M5StickC Plus via USB (directly into its bottom USB-C port, not the 18650C Hat).
+3. Check current chip & firmware info:
    ```bash
    ./deploy.sh --info
    ```
-3. Flash latest UIFlow2 firmware (optional backup with `--backup`) and deploy the app:
+4. Flash latest UIFlow2 firmware (optional backup with `--backup`) and deploy the app:
    ```bash
-   ./deploy.sh --backup --flash /path/to/uiflow2-stickc-plus.bin
+   ./deploy.sh --backup --flash /path/to/uiflow-*-esp32-4mb-stickcplus-v*.bin
    ```
-4. Deploy code-only updates anytime:
+5. Deploy code-only updates anytime:
    ```bash
    ./deploy.sh
    ```

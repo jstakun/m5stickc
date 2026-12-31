@@ -1,10 +1,30 @@
-Download burner tool: https://docs.m5stack.com/en/download
+# 1. Install CLI tools
+pip3 install esptool mpremote
 
-pip3 install mpremote
+# 2. Find the latest UIFlow_StickC_Plus firmware version & direct download URL
+curl -sS "https://m5burner-api.m5stack.com/api/firmware?category=stickc&lang=en" | python3 -c '
+import json, sys
+for fw in json.load(sys.stdin):
+    if fw.get("author") == "M5Stack" and fw.get("name") == "UIFlow_StickC_Plus":
+        v = fw["versions"][-1]
+        print(v["version"], v["published_at"], "https://m5burner-cdn.m5stack.com/firmware/" + v["file"])
+'
 
-mpremote connect /dev/ttyUSB0 fs cp config.json :
+# 3. Download UIFlow 1.x firmware for M5StickC Plus (example: v1.15.5, 2026-10-30)
+curl -fSL -o UIFlow_StickC_Plus.bin \
+  https://m5burner-cdn.m5stack.com/firmware/efa73596638bc3e7559048203c90f417.bin
+#    Or use M5Burner GUI (still officially supported):
+#    https://docs.m5stack.com/en/uiflow/m5burner -> STICKC -> UIFlow_StickC_Plus
 
-mpremote connect /dev/ttyUSB0 fs rm :dd.jpg
+# 4. Flash UIFlow 1.x firmware via esptool
+esptool --chip esp32 --port /dev/ttyUSB0 --baud 1500000 \
+  --before default-reset --after hard-reset \
+  write-flash -z --flash-mode dio --flash-freq 40m --flash-size detect \
+  0x0 UIFlow_StickC_Plus.bin
+
+# 5. Upload diab app files and config.json (created from config.json.sample)
+mpremote connect /dev/ttyUSB0 fs cp boot.py :/flash/boot.py + fs cp main.py :/flash/main.py + fs cp config.json :/flash/config.json + reset
+
+# 6. Inspect device files or watch serial logs
 mpremote connect /dev/ttyUSB0 fs ls :/flash
-
 screen -L /dev/ttyUSB0 115200
