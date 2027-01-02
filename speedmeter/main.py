@@ -30,12 +30,12 @@ import config
 import display
 import gps_parser
 import orientation
+import power
 import speed_tracker
 
-LOOP_DELAY_MS = 20
-RENDER_INTERVAL_MS = 250
-BATTERY_INTERVAL_MS = 10000
-IMU_INTERVAL_MS = 250
+RENDER_INTERVAL_MS = 500
+BATTERY_INTERVAL_MS = 15000
+IMU_INTERVAL_MS = 500
 GC_INTERVAL_MS = 30000
 
 
@@ -57,8 +57,9 @@ def read_accel_x():
 
 
 def init_app():
-    """Initialize M5StickC Plus hardware, configuration, BLE, parser, IMU, and tracker."""
+    """Initialize M5StickC Plus hardware, low-power clocks, BLE, parser, IMU, and tracker."""
     M5.begin()
+    power.configure_low_power_hardware()
     try:
         M5.BtnA.setHoldThresh(600)
         M5.BtnB.setHoldThresh(600)
@@ -84,7 +85,25 @@ def init_app():
     speed_filter = speed_tracker.AdaptiveSpeedFilter()
     alerter = alerts.AlertController(muted=not cfg["sound"])
     buzzer = alerts.BuzzerPlayer(speaker=getattr(M5, "Speaker", None))
-    return cfg, screen, ble, parser, tracker, auto_flip, speed_filter, alerter, buzzer
+    power_policy = power.PowerPolicy(
+        active_brightness=cfg["brightness"],
+        idle_brightness=cfg["idle_brightness"],
+        idle_dim_s=cfg["idle_dim_s"],
+        auto_off_min=cfg["auto_off_min"],
+        start_ms=time.ticks_ms(),
+    )
+    return (
+        cfg,
+        screen,
+        ble,
+        parser,
+        tracker,
+        auto_flip,
+        speed_filter,
+        alerter,
+        buzzer,
+        power_policy,
+    )
 
 
 def apply_command_event(
@@ -257,11 +276,43 @@ def check_auto_flip(cfg, screen, auto_flip):
     return False
 
 
+def power_off_device(cfg, screen, ble, buzzer, message, now_ms):
+    """Display shutdown toast, silence peripherals, and power off cleanly."""
+    screen.set_brightness(cfg["brightness"])
+    screen.show_toast(message, now_ms, duration_ms=1000)
+    snapshot = {
+        "band": speed_tracker.BAND_IDLE,
+        "avg_kmh": None,
+        "has_fix": False,
+        "stale": False,
+        "distance_m": 0.0,
+        "elapsed_s": 0.0,
+        "current_kmh": None,
+    }
+    screen.render(snapshot, cfg, False, -1, now_ms)
+    buzzer.stop()
+    ble.deinit()
+    time.sleep_ms(500)
+    M5.Power.powerOff()
+
+
 def run():
     """Run the main speedmeter event loop until interrupted."""
-    cfg, screen, ble, parser, tracker, auto_flip, speed_filter, alerter, buzzer = init_app()
+    (
+        cfg,
+        screen,
+        ble,
+        parser,
+        tracker,
+        auto_flip,
+        speed_filter,
+        alerter,
+        buzzer,
+        power_policy,
+    ) = init_app()
     battery_pct = read_battery_percent()
     prev_connected = False
+    current_brightness = cfg["brightness"]
 
     now_ms = time.ticks_ms()
     last_render_ms = now_ms - RENDER_INTERVAL_MS
@@ -279,6 +330,8 @@ def run():
             connected = ble.is_connected()
             force_render = connected != prev_connected
             force_speed_update = False
+            if connected and not prev_connected:
+                power_policy.record_activity(now_ms)
             if not connected and prev_connected:
                 parser.clear()
             prev_connected = connected
@@ -287,6 +340,7 @@ def run():
                 if process_ble_stream(
                     ble, parser, tracker, cfg, screen, auto_flip, speed_filter, alerter, buzzer, now_ms
                 ):
+                    power_policy.record_activity(now_ms)
                     force_render = True
             except Exception as exc:
                 sys.print_exception(exc)
@@ -294,13 +348,26 @@ def run():
             if handle_button_a(
                 cfg, tracker, screen, ble, speed_filter, alerter, buzzer, now_ms
             ):
+                power_policy.record_activity(now_ms)
                 force_render = True
                 force_speed_update = True
             if handle_button_b(cfg, screen, ble, alerter, buzzer, now_ms):
+                power_policy.record_activity(now_ms)
                 force_render = True
                 force_speed_update = True
             if handle_button_pwr(cfg, screen, ble, buzzer, now_ms):
+                power_policy.record_activity(now_ms)
                 force_render = True
+
+            # Keep brightness high while BLE updates arrive; dim only after idle.
+            desired_brightness = power_policy.target_brightness(now_ms)
+            if desired_brightness != current_brightness:
+                screen.set_brightness(desired_brightness)
+                current_brightness = desired_brightness
+
+            if power_policy.should_auto_power_off(now_ms, connected):
+                power_off_device(cfg, screen, ble, buzzer, "AUTO OFF", now_ms)
+                return
 
             if time.ticks_diff(now_ms, last_imu_ms) >= IMU_INTERVAL_MS:
                 last_imu_ms = now_ms
@@ -332,7 +399,7 @@ def run():
                 last_gc_ms = now_ms
                 gc.collect()
 
-            time.sleep_ms(LOOP_DELAY_MS)
+            time.sleep_ms(power_policy.loop_sleep_ms(buzzer.is_active()))
     finally:
         buzzer.stop()
         ble.deinit()

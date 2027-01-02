@@ -201,6 +201,10 @@ class BuzzerPlayer:
             except Exception:
                 pass
 
+    def is_active(self):
+        """Return True while a tone sequence is currently playing."""
+        return self._active
+
     def play(self, volume, steps, now_ms):
         """Start playing a sequence of ``(freq_hz, duration_ms)`` steps immediately."""
         if not steps:

@@ -16,6 +16,7 @@ A live **section / trip average speed** meter for the **M5Stack M5StickC Plus** 
 - **Configurable Speed Limit & Units:** Defaults to `80 km/h`; switch between `km/h` and `mph` anytime. Settings persist in `/flash/config.json`.
 - **Automatic Screen Flip:** Automatically rotates landscape orientation 180° using the built-in IMU (with hysteresis & debouncing so road vibrations don't flicker the screen).
 - **Speed-Adaptive Entry-Only Audio Alerts:** Direct GPIO 2 square-wave PWM tones (`3.8–4.2 kHz` piezo resonance peak) cut through cabin noise with duty cycle and pulse duration scaled to driving speed (city / suburban / highway). Beeps only on entry into Yellow (1 chirp at 3.8 kHz), Orange (2 beeps at 4.0 kHz), or Red (3 alternating tones at 4.2 / 3.8 / 4.2 kHz) with `1.0 km/h` hysteresis, `1 min` per-band cooldown, and a max of 3 entry beeps per band per trip (all reset on trip reset or limit change).
+- **Power Saving:** Runs the ESP32 at `80 MHz` with Wi-Fi disabled and relaxed idle polling/BLE advertising (`300 ms`). Keeps full brightness (`200`) while BLE updates arrive, auto-dims (`55`) after 60 s idle, and auto-powers off after 10 min disconnected idle.
 
 ## Android Phone Setup (Android Auto Compatible)
 
@@ -61,6 +62,7 @@ Install **[BLE GPS Bridge](https://github.com/jstakun/android-ble-gps-bridge)** 
 | `speed_tracker.py` | Haversine distance, jitter/spike filter, section average speed & color bands |
 | `orientation.py` | Debounced IMU gravity auto-flip controller with hysteresis |
 | `alerts.py` | Speed-adaptive entry-only alert policy (hysteresis, cooldown, trip cap) & non-blocking piezo sequencer |
+| `power.py` | 80 MHz CPU / Wi-Fi-off hardware setup, idle brightness dimming, and auto power-off policy |
 | `ble_uart.py` | MicroPython BLE Nordic UART Service (NUS) peripheral & auto re-advertising |
 | `display.py` | M5StickC Plus UIFlow2 renderer, largest-font fitting, flip & toast banners |
 | `main.py` | Hardware init, button & IMU handlers, main event loop |

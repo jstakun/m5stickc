@@ -32,6 +32,9 @@ DEFAULT_CONFIG = {
     "invert_auto_flip": False,
     "sound": True,
     "brightness": 200,
+    "idle_brightness": 55,
+    "idle_dim_s": 60,
+    "auto_off_min": 10,
     "ble_name": "M5-Speedo",
     "min_move_m": 1.5,
 }
@@ -70,6 +73,18 @@ def validate_config(raw):
     brightness = raw.get("brightness", cfg["brightness"])
     if isinstance(brightness, (int, float)):
         cfg["brightness"] = max(20, min(255, int(brightness)))
+
+    idle_brightness = raw.get("idle_brightness", cfg["idle_brightness"])
+    if isinstance(idle_brightness, (int, float)):
+        cfg["idle_brightness"] = max(10, min(cfg["brightness"], int(idle_brightness)))
+
+    idle_dim_s = raw.get("idle_dim_s", cfg["idle_dim_s"])
+    if isinstance(idle_dim_s, (int, float)) and 0 <= idle_dim_s <= 3600:
+        cfg["idle_dim_s"] = int(idle_dim_s)
+
+    auto_off_min = raw.get("auto_off_min", cfg["auto_off_min"])
+    if isinstance(auto_off_min, (int, float)) and 0 <= auto_off_min <= 240:
+        cfg["auto_off_min"] = int(auto_off_min)
 
     ble_name = raw.get("ble_name", cfg["ble_name"])
     if isinstance(ble_name, str) and 1 <= len(ble_name) <= 18:

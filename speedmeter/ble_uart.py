@@ -39,7 +39,7 @@ _NUS_SERVICE = (
 )
 
 _MAX_RX_BUFFER = 1024
-_ADV_INTERVAL_US = 100000  # 100 ms for snappy Android discovery & connect
+_ADV_INTERVAL_US = 300000  # 300 ms balances fast reconnect with low idle power
 
 
 def build_adv_payload(name=None, services=None, include_flags=True):

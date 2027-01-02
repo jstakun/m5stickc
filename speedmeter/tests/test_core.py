@@ -14,6 +14,7 @@ import alerts  # noqa: E402
 import config  # noqa: E402
 import gps_parser  # noqa: E402
 import orientation  # noqa: E402
+import power  # noqa: E402
 import speed_tracker  # noqa: E402
 
 
@@ -320,6 +321,43 @@ class TestAlertController(unittest.TestCase):
         ctrl.set_muted(False)
         ctrl.reset()
         self.assertIsNotNone(ctrl.evaluate(95.0, 80.0, 95.0, now_ms=2000))
+
+
+class TestPowerPolicy(unittest.TestCase):
+    def test_stays_bright_during_ble_updates_and_dims_when_idle(self):
+        pol = power.PowerPolicy(
+            active_brightness=200,
+            idle_brightness=55,
+            idle_dim_s=60,
+            auto_off_min=20,
+            start_ms=0,
+        )
+        # Active right after start
+        self.assertEqual(pol.target_brightness(10000), 200)
+        # BLE update at 50s keeps brightness high past 60s
+        pol.record_activity(50000)
+        self.assertEqual(pol.target_brightness(100000), 200)
+        # 60s after last BLE update (110s) -> dims to 55
+        self.assertEqual(pol.target_brightness(110000), 55)
+        # Next BLE update or button press restores full brightness immediately
+        pol.record_activity(120000)
+        self.assertEqual(pol.target_brightness(120000), 200)
+
+    def test_auto_power_off_only_when_disconnected(self):
+        self.assertEqual(power.DEFAULT_AUTO_OFF_MIN, 10)
+        pol = power.PowerPolicy(start_ms=0)
+        ten_min_ms = 10 * 60 * 1000
+        # Never powers off while BLE is connected
+        self.assertFalse(pol.should_auto_power_off(ten_min_ms + 5000, ble_connected=True))
+        # Before 10 min disconnected -> still stays on
+        self.assertFalse(pol.should_auto_power_off(ten_min_ms - 1000, ble_connected=False))
+        # At 10 min disconnected -> triggers auto power-off
+        self.assertTrue(pol.should_auto_power_off(ten_min_ms, ble_connected=False))
+
+    def test_adaptive_loop_sleep(self):
+        pol = power.PowerPolicy()
+        self.assertEqual(pol.loop_sleep_ms(buzzer_active=True), 15)
+        self.assertEqual(pol.loop_sleep_ms(buzzer_active=False), 50)
 
 
 if __name__ == "__main__":

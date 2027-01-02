@@ -23,6 +23,7 @@ APP_FILES=(
   "speed_tracker.py"
   "orientation.py"
   "alerts.py"
+  "power.py"
   "ble_uart.py"
   "display.py"
   "main.py"

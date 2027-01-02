@@ -6,6 +6,9 @@
   "invert_auto_flip": false,
   "sound": true,
   "brightness": 200,
+  "idle_brightness": 55,
+  "idle_dim_s": 60,
+  "auto_off_min": 10,
   "ble_name": "M5-Speedo",
   "min_move_m": 1.5
 }
